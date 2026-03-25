@@ -1,0 +1,1012 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no"/>
+  <meta name="mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+  <meta name="theme-color" content="#0a0e1a"/>
+  <link rel="manifest" href="manifest.json"/>
+  <title>📈 Stock Tracker</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Be+Vietnam+Pro:wght@300;400;600;700;800&display=swap" rel="stylesheet"/>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+<style>
+:root {
+  --bg:#0a0e1a; --card:#111827; --card2:#1a2236; --border:#1f2d45;
+  --accent:#00e5a0; --accent2:#00b8ff; --red:#ff4d6d; --yellow:#ffd166;
+  --text:#e8f0fe; --muted:#6b7fa3;
+  --font-mono:'Space Mono',monospace; --font:'Be Vietnam Pro',sans-serif;
+  --radius:14px; --safe-top: env(safe-area-inset-top);
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+html,body{height:100%;overflow:hidden;}
+body{background:var(--bg);color:var(--text);font-family:var(--font);
+  background-image:radial-gradient(ellipse at 20% 0%,rgba(0,229,160,.06) 0%,transparent 50%),
+  radial-gradient(ellipse at 80% 90%,rgba(0,184,255,.05) 0%,transparent 50%);}
+
+/* ─── SCREENS ─────────────────────────────────── */
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;padding:24px;overflow-y:auto;}
+.screen.hidden{display:none!important;}
+
+/* ─── SETUP / LOGIN ───────────────────────────── */
+.auth-card{background:var(--card);border:1px solid var(--border);border-radius:20px;
+  padding:28px 24px;width:100%;max-width:420px;animation:fadeUp .5s ease both;}
+.auth-logo{text-align:center;margin-bottom:24px;}
+.auth-logo .icon{font-size:44px;display:block;margin-bottom:8px;}
+.auth-logo h1{font-size:22px;font-weight:800;}
+.auth-logo h1 span{background:linear-gradient(90deg,var(--accent),var(--accent2));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;}
+.auth-logo p{color:var(--muted);font-size:13px;margin-top:4px;}
+.step-badge{font-family:var(--font-mono);font-size:10px;letter-spacing:2px;
+  color:var(--accent);background:rgba(0,229,160,.08);border:1px solid rgba(0,229,160,.2);
+  padding:3px 10px;border-radius:20px;display:inline-block;margin-bottom:16px;}
+.form-group{margin-bottom:14px;}
+.form-group label{display:block;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:6px;letter-spacing:.3px;}
+.form-group input,.form-group textarea{width:100%;background:var(--card2);border:1.5px solid var(--border);
+  border-radius:10px;padding:12px 14px;font-size:14px;font-family:var(--font);color:var(--text);
+  outline:none;transition:border-color .2s,box-shadow .2s;resize:none;}
+.form-group input:focus,.form-group textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,229,160,.1);}
+.form-group textarea{font-size:12px;font-family:var(--font-mono);line-height:1.6;height:110px;}
+.form-hint{font-size:11px;color:var(--muted);margin-top:4px;line-height:1.5;}
+.btn{width:100%;padding:14px;border-radius:12px;font-family:var(--font);font-size:14px;
+  font-weight:700;border:none;cursor:pointer;transition:transform .15s,box-shadow .15s;letter-spacing:.3px;}
+.btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#001a10;}
+.btn-primary:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,229,160,.25);}
+.btn-primary:active{transform:translateY(0);}
+.btn-ghost{background:transparent;border:1.5px solid var(--border);color:var(--muted);margin-top:10px;}
+.btn-ghost:hover{border-color:var(--accent);color:var(--accent);}
+.divider-text{text-align:center;color:var(--muted);font-size:12px;margin:14px 0;position:relative;}
+.divider-text::before,.divider-text::after{content:'';position:absolute;top:50%;width:40%;height:1px;background:var(--border);}
+.divider-text::before{left:0;}.divider-text::after{right:0;}
+.error-msg{background:rgba(255,77,109,.1);border:1px solid rgba(255,77,109,.3);
+  border-radius:8px;padding:10px 14px;font-size:12px;color:var(--red);margin-top:12px;display:none;}
+.success-msg{background:rgba(0,229,160,.08);border:1px solid rgba(0,229,160,.2);
+  border-radius:8px;padding:10px 14px;font-size:12px;color:var(--accent);margin-top:12px;display:none;}
+
+/* ─── MAIN APP ────────────────────────────────── */
+#screen-app{padding:0;justify-content:flex-start;}
+.app-wrap{display:flex;flex-direction:column;height:100%;width:100%;max-width:520px;margin:0 auto;}
+
+.app-header{padding:calc(var(--safe-top) + 14px) 20px 14px;
+  display:flex;align-items:center;justify-content:space-between;
+  background:rgba(10,14,26,.95);backdrop-filter:blur(10px);border-bottom:1px solid var(--border);flex-shrink:0;}
+.header-left{display:flex;align-items:center;gap:10px;}
+.header-logo{font-size:22px;}
+.header-title{font-size:16px;font-weight:800;}
+.header-title span{background:linear-gradient(90deg,var(--accent),var(--accent2));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;}
+.sync-dot{width:8px;height:8px;border-radius:50%;background:var(--accent);
+  box-shadow:0 0 6px var(--accent);animation:pulse 2s infinite;}
+.sync-dot.offline{background:var(--red);box-shadow:0 0 6px var(--red);animation:none;}
+.sync-dot.syncing{background:var(--yellow);box-shadow:0 0 6px var(--yellow);}
+@keyframes pulse{0%,100%{opacity:1;}50%{opacity:.5;}}
+
+.tab-content{flex:1;overflow-y:auto;padding:16px;padding-bottom:80px;}
+.tab-pane{display:none;animation:fadeUp .3s ease both;}
+.tab-pane.active{display:block;}
+
+/* ─── BOTTOM NAV ──────────────────────────────── */
+.bottom-nav{position:fixed;bottom:0;left:0;right:0;
+  background:rgba(17,24,39,.97);backdrop-filter:blur(10px);
+  border-top:1px solid var(--border);display:flex;justify-content:center;
+  padding:8px 0 calc(8px + env(safe-area-inset-bottom));flex-shrink:0;}
+.bottom-nav-inner{display:flex;width:100%;max-width:520px;}
+.nav-btn{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;
+  padding:6px 4px;border:none;background:none;cursor:pointer;color:var(--muted);
+  font-family:var(--font);font-size:10px;font-weight:600;letter-spacing:.3px;transition:color .2s;}
+.nav-btn .nav-icon{font-size:20px;transition:transform .2s;}
+.nav-btn.active{color:var(--accent);}
+.nav-btn.active .nav-icon{transform:scale(1.15);}
+
+/* ─── CALCULATOR TAB ──────────────────────────── */
+.section-title{font-family:var(--font-mono);font-size:10px;letter-spacing:2px;
+  color:var(--muted);text-transform:uppercase;margin-bottom:14px;
+  display:flex;align-items:center;gap:8px;}
+.section-title::after{content:'';flex:1;height:1px;background:var(--border);}
+.calc-card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin-bottom:14px;}
+.input-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;}
+.input-group{margin-bottom:12px;}
+.input-group label{display:block;font-size:11px;font-weight:600;color:var(--muted);margin-bottom:6px;letter-spacing:.3px;}
+.input-wrap{position:relative;}
+.input-wrap input{width:100%;background:var(--card2);border:1.5px solid var(--border);
+  border-radius:10px;padding:11px 46px 11px 12px;font-size:16px;font-family:var(--font-mono);
+  font-weight:700;color:var(--text);outline:none;transition:border-color .2s;-moz-appearance:textfield;}
+.input-wrap input::-webkit-inner-spin-button{display:none;}
+.input-wrap input:focus{border-color:var(--accent);}
+.input-unit{position:absolute;right:12px;top:50%;transform:translateY(-50%);
+  font-size:11px;font-family:var(--font-mono);color:var(--muted);}
+.result-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;}
+.result-box{background:var(--card2);border:1.5px solid var(--border);border-radius:10px;
+  padding:12px;text-align:center;transition:transform .2s;}
+.result-box:hover{transform:translateY(-2px);}
+.result-box.green{border-left:3px solid var(--accent);}
+.result-box.red{border-left:3px solid var(--red);}
+.result-box.yellow{border-left:3px solid var(--yellow);}
+.result-box.blue{border-left:3px solid var(--accent2);}
+.result-box .rb-label{font-size:10px;color:var(--muted);font-weight:600;letter-spacing:.3px;margin-bottom:4px;}
+.result-box .rb-pct{font-size:11px;font-family:var(--font-mono);
+  padding:2px 6px;border-radius:6px;margin-bottom:6px;display:inline-block;}
+.result-box .rb-price{font-size:16px;font-family:var(--font-mono);font-weight:700;}
+.result-box .rb-vnd{font-size:10px;color:var(--muted);margin-top:2px;font-family:var(--font-mono);}
+.pct-green{background:rgba(0,229,160,.12);color:var(--accent);}
+.pct-red{background:rgba(255,77,109,.12);color:var(--red);}
+.pct-yellow{background:rgba(255,209,102,.12);color:var(--yellow);}
+.pct-blue{background:rgba(0,184,255,.12);color:var(--accent2);}
+.price-green{color:var(--accent);}
+.price-red{color:var(--red);}
+.price-yellow{color:var(--yellow);}
+.price-blue{color:var(--accent2);}
+.save-btn-row{margin-top:14px;}
+
+/* ─── WATCHLIST TAB ───────────────────────────── */
+.watchlist-empty{text-align:center;padding:48px 20px;color:var(--muted);}
+.watchlist-empty .empty-icon{font-size:48px;margin-bottom:12px;}
+.watchlist-empty p{font-size:14px;}
+.stock-card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);
+  padding:16px;margin-bottom:12px;animation:fadeUp .3s ease both;}
+.stock-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px;}
+.stock-symbol{font-size:20px;font-family:var(--font-mono);font-weight:700;color:var(--accent);}
+.stock-name{font-size:11px;color:var(--muted);margin-top:2px;}
+.stock-actions{display:flex;gap:8px;}
+.icon-btn{width:32px;height:32px;border-radius:8px;border:1px solid var(--border);
+  background:var(--card2);cursor:pointer;font-size:14px;display:flex;align-items:center;
+  justify-content:center;transition:border-color .2s;}
+.icon-btn:hover{border-color:var(--accent);}
+.icon-btn.del:hover{border-color:var(--red);}
+.stock-prices{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
+.price-chip{background:var(--card2);border:1px solid var(--border);border-radius:8px;
+  padding:8px 10px;text-align:center;}
+.price-chip .pc-label{font-size:9px;color:var(--muted);font-weight:600;letter-spacing:.3px;margin-bottom:3px;}
+.price-chip .pc-val{font-size:13px;font-family:var(--font-mono);font-weight:700;}
+.price-chip.target-hit{border-color:var(--accent);background:rgba(0,229,160,.06);}
+.price-chip.loss-hit{border-color:var(--red);background:rgba(255,77,109,.06);}
+.check-price-row{margin-top:12px;display:flex;gap:8px;}
+.check-price-row input{flex:1;background:var(--card2);border:1.5px solid var(--border);
+  border-radius:8px;padding:8px 12px;font-size:14px;font-family:var(--font-mono);
+  color:var(--text);outline:none;transition:border-color .2s;}
+.check-price-row input:focus{border-color:var(--accent2);}
+.check-btn{padding:8px 14px;border-radius:8px;background:var(--accent2);color:#001a20;
+  font-weight:700;font-size:12px;border:none;cursor:pointer;white-space:nowrap;}
+.add-stock-fab{position:fixed;bottom:78px;right:20px;width:52px;height:52px;
+  border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));
+  border:none;cursor:pointer;font-size:24px;display:flex;align-items:center;justify-content:center;
+  box-shadow:0 4px 20px rgba(0,229,160,.4);transition:transform .2s;z-index:100;}
+.add-stock-fab:hover{transform:scale(1.1);}
+.add-stock-fab:active{transform:scale(.95);}
+
+/* ─── MODAL ───────────────────────────────────── */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);
+  backdrop-filter:blur(4px);display:flex;align-items:flex-end;justify-content:center;
+  z-index:200;animation:fadeIn .2s ease;}
+.modal-overlay.hidden{display:none!important;}
+.modal{background:var(--card);border:1px solid var(--border);border-radius:20px 20px 0 0;
+  padding:24px;width:100%;max-width:520px;animation:slideUp .3s ease both;}
+.modal h3{font-size:16px;font-weight:800;margin-bottom:18px;}
+.modal-actions{display:flex;gap:10px;margin-top:18px;}
+.modal-actions .btn{flex:1;}
+.btn-danger{background:rgba(255,77,109,.15);border:1.5px solid rgba(255,77,109,.3);color:var(--red);}
+
+/* ─── SETTINGS TAB ────────────────────────────── */
+.settings-row{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);
+  padding:16px 18px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;}
+.settings-row-left .sr-label{font-size:14px;font-weight:600;}
+.settings-row-left .sr-sub{font-size:11px;color:var(--muted);margin-top:2px;font-family:var(--font-mono);}
+.settings-row button{padding:8px 14px;border-radius:8px;font-family:var(--font);
+  font-size:12px;font-weight:600;border:1px solid var(--border);background:var(--card2);
+  color:var(--text);cursor:pointer;transition:border-color .2s;}
+.settings-row button:hover{border-color:var(--accent);}
+.version-tag{text-align:center;font-family:var(--font-mono);font-size:11px;color:var(--muted);margin-top:20px;}
+
+/* ─── TOAST ───────────────────────────────────── */
+.toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%) translateY(20px);
+  background:var(--card);border:1px solid var(--border);border-radius:10px;
+  padding:10px 18px;font-size:13px;font-weight:600;white-space:nowrap;
+  opacity:0;transition:all .3s;z-index:999;pointer-events:none;max-width:90vw;}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+.toast.green{border-color:var(--accent);color:var(--accent);}
+.toast.red{border-color:var(--red);color:var(--red);}
+
+/* ─── ANIMATIONS ──────────────────────────────── */
+@keyframes fadeUp{from{opacity:0;transform:translateY(16px);}to{opacity:1;transform:translateY(0);}}
+@keyframes fadeIn{from{opacity:0;}to{opacity:1;}}
+@keyframes slideUp{from{transform:translateY(100%);}to{transform:translateY(0);}}
+
+/* ─── SCROLLBAR ───────────────────────────────── */
+::-webkit-scrollbar{width:4px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px;}
+</style>
+</head>
+<body>
+
+<!-- ═══ SCREEN: SETUP ═══════════════════════════════════ -->
+<div id="screen-setup" class="screen">
+  <div class="auth-card">
+    <div class="auth-logo">
+      <span class="icon">📈</span>
+      <h1>Stock <span>Tracker</span></h1>
+      <p>Cài đặt lần đầu — chỉ làm 1 lần</p>
+    </div>
+
+    <div class="step-badge">BƯỚC 1/2 — FIREBASE</div>
+    <div class="form-group">
+      <label>Dán Firebase Config vào đây</label>
+      <textarea id="setup-firebase-config" placeholder='Dán nội dung firebaseConfig từ Firebase vào đây. Ví dụ:
+{
+  "apiKey": "AIza...",
+  "authDomain": "...",
+  "projectId": "...",
+  "storageBucket": "...",
+  "messagingSenderId": "...",
+  "appId": "..."
+}'></textarea>
+      <div class="form-hint">📖 Xem file HUONG-DAN.html để biết cách lấy config</div>
+    </div>
+
+    <div class="step-badge">BƯỚC 2/2 — TELEGRAM</div>
+    <div class="form-group">
+      <label>Bot Token</label>
+      <input type="text" id="setup-bot-token" placeholder="123456789:ABCdefGHIjkl..."/>
+      <div class="form-hint">📖 Lấy từ @BotFather → /newbot</div>
+    </div>
+    <div class="form-group">
+      <label>Chat ID của bạn</label>
+      <input type="text" id="setup-chat-id" placeholder="Ví dụ: 987654321"/>
+      <div class="form-hint">📖 Nhắn /start cho bot của bạn, sau đó nhắn /start cho @userinfobot để lấy ID</div>
+    </div>
+
+    <div id="setup-error" class="error-msg"></div>
+    <div style="margin-top:16px;">
+      <button class="btn btn-primary" onclick="doSetup()">⚡ Kết nối & Bắt đầu</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ SCREEN: LOGIN ════════════════════════════════════ -->
+<div id="screen-login" class="screen hidden">
+  <div class="auth-card">
+    <div class="auth-logo">
+      <span class="icon">📈</span>
+      <h1>Stock <span>Tracker</span></h1>
+      <p>Đăng nhập bằng Telegram Chat ID</p>
+    </div>
+    <div class="form-group">
+      <label>Telegram Chat ID</label>
+      <input type="text" id="login-chat-id" placeholder="Nhập Chat ID của bạn" inputmode="numeric"/>
+      <div class="form-hint">Chat ID giống tài khoản của bạn — ai có cùng ID sẽ dùng chung dữ liệu</div>
+    </div>
+    <div id="login-error" class="error-msg"></div>
+    <div id="login-success" class="success-msg"></div>
+    <div style="margin-top:16px;">
+      <button class="btn btn-primary" onclick="doLogin()">🔑 Đăng nhập</button>
+      <button class="btn btn-ghost" onclick="showScreen('setup')">⚙️ Cài đặt lại</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ SCREEN: MAIN APP ═════════════════════════════════ -->
+<div id="screen-app" class="screen hidden">
+  <div class="app-wrap">
+
+    <!-- Header -->
+    <div class="app-header">
+      <div class="header-left">
+        <span class="header-logo">📈</span>
+        <div>
+          <div class="header-title">Stock <span>Tracker</span></div>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <div id="sync-dot" class="sync-dot" title="Đang kết nối"></div>
+        <span id="header-chatid" style="font-family:var(--font-mono);font-size:11px;color:var(--muted);"></span>
+      </div>
+    </div>
+
+    <!-- Tab Content -->
+    <div class="tab-content">
+
+      <!-- TAB: CALCULATOR -->
+      <div id="tab-calc" class="tab-pane active">
+        <div class="calc-card">
+          <div class="section-title">Thông tin giao dịch</div>
+          <div class="form-group">
+            <label>Giá mua vào (VNĐ)</label>
+            <div class="input-wrap">
+              <input type="number" id="c-buy" placeholder="75000" min="0" oninput="calcResult()"/>
+              <span class="input-unit">đ</span>
+            </div>
+          </div>
+          <div class="input-row">
+            <div class="form-group" style="margin:0">
+              <label>Số lô (1 lô = 100 CP)</label>
+              <div class="input-wrap">
+                <input type="number" id="c-lots" placeholder="1" value="1" min="1" oninput="calcResult()"/>
+                <span class="input-unit">lô</span>
+              </div>
+            </div>
+            <div class="form-group" style="margin:0">
+              <label>Phí GD (%)</label>
+              <div class="input-wrap">
+                <input type="number" id="c-fee" placeholder="0.2" value="0.2" step="0.01" oninput="calcResult()"/>
+                <span class="input-unit">%</span>
+              </div>
+            </div>
+          </div>
+          <div class="input-row">
+            <div class="form-group" style="margin:0">
+              <label>Chốt lời từ (%)</label>
+              <div class="input-wrap">
+                <input type="number" id="c-pmin" value="10" min="1" oninput="calcResult()"/>
+                <span class="input-unit">%</span>
+              </div>
+            </div>
+            <div class="form-group" style="margin:0">
+              <label>Chốt lời đến (%)</label>
+              <div class="input-wrap">
+                <input type="number" id="c-pmax" value="20" min="1" oninput="calcResult()"/>
+                <span class="input-unit">%</span>
+              </div>
+            </div>
+          </div>
+          <div class="form-group" style="margin:0">
+            <label>🛑 Cắt lỗ khi giảm (%)</label>
+            <div class="input-wrap">
+              <input type="number" id="c-loss" value="8" min="1" oninput="calcResult()"/>
+              <span class="input-unit">%</span>
+            </div>
+          </div>
+
+          <div id="calc-results" style="display:none;">
+            <div class="section-title" style="margin-top:16px;">Kết quả</div>
+            <div class="result-grid">
+              <div class="result-box green">
+                <div class="rb-label">🎯 CHỐT LỜI TỐI THIỂU</div>
+                <div class="rb-pct pct-green" id="r-pmin-pct"></div>
+                <div class="rb-price price-green" id="r-pmin-price"></div>
+                <div class="rb-vnd" id="r-pmin-vnd"></div>
+              </div>
+              <div class="result-box green">
+                <div class="rb-label">🚀 CHỐT LỜI TỐI ĐA</div>
+                <div class="rb-pct pct-green" id="r-pmax-pct"></div>
+                <div class="rb-price price-green" id="r-pmax-price"></div>
+                <div class="rb-vnd" id="r-pmax-vnd"></div>
+              </div>
+              <div class="result-box yellow">
+                <div class="rb-label">⚖️ HÒA VỐN</div>
+                <div class="rb-pct pct-yellow">0%</div>
+                <div class="rb-price price-yellow" id="r-bep"></div>
+                <div class="rb-vnd">Có tính phí mua</div>
+              </div>
+              <div class="result-box red">
+                <div class="rb-label">🛑 CẮT LỖ</div>
+                <div class="rb-pct pct-red" id="r-loss-pct"></div>
+                <div class="rb-price price-red" id="r-loss-price"></div>
+                <div class="rb-vnd" id="r-loss-vnd"></div>
+              </div>
+            </div>
+            <div id="r-summary" style="margin-top:12px;background:var(--card2);border-radius:10px;padding:12px 14px;font-size:12px;line-height:1.8;color:var(--muted);font-family:var(--font-mono);"></div>
+          </div>
+        </div>
+
+        <div class="save-btn-row">
+          <button class="btn btn-primary" id="save-to-watchlist-btn" onclick="openSaveModal()" style="display:none">
+            ➕ Lưu vào Danh sách theo dõi
+          </button>
+        </div>
+      </div>
+
+      <!-- TAB: WATCHLIST -->
+      <div id="tab-watch" class="tab-pane">
+        <div id="watchlist-content">
+          <div class="watchlist-empty">
+            <div class="empty-icon">📋</div>
+            <p>Chưa có cổ phiếu nào<br>Bấm <strong>+</strong> để thêm từ máy tính</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB: SETTINGS -->
+      <div id="tab-settings" class="tab-pane">
+        <div class="section-title">Tài khoản</div>
+        <div class="settings-row">
+          <div class="settings-row-left">
+            <div class="sr-label">Telegram Chat ID</div>
+            <div class="sr-sub" id="settings-chatid">—</div>
+          </div>
+          <button onclick="copyText(localStorage.getItem('chat_id'))">📋 Copy</button>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-left">
+            <div class="sr-label">Trạng thái kết nối</div>
+            <div class="sr-sub" id="settings-status">Đang kiểm tra...</div>
+          </div>
+          <button onclick="testTelegram()">🔔 Test</button>
+        </div>
+
+        <div class="section-title" style="margin-top:20px;">Thiết bị</div>
+        <div class="settings-row">
+          <div class="settings-row-left">
+            <div class="sr-label">Cài app lên Android</div>
+            <div class="sr-sub">Mở Chrome → Menu → Add to Home screen</div>
+          </div>
+          <button onclick="showInstallGuide()">📱 Xem</button>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-left">
+            <div class="sr-label">Đăng xuất thiết bị này</div>
+            <div class="sr-sub">Không xóa dữ liệu trên Cloud</div>
+          </div>
+          <button onclick="logout()" style="color:var(--red);border-color:rgba(255,77,109,.3);">Đăng xuất</button>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-left">
+            <div class="sr-label">Cài đặt lại từ đầu</div>
+            <div class="sr-sub">Xóa config Firebase + Telegram</div>
+          </div>
+          <button onclick="resetAll()" style="color:var(--red);border-color:rgba(255,77,109,.3);">Reset</button>
+        </div>
+
+        <div class="version-tag">Stock Tracker v1.0 • Sync bởi Firebase + Telegram</div>
+      </div>
+    </div>
+
+    <!-- Bottom Navigation -->
+    <div class="bottom-nav">
+      <div class="bottom-nav-inner">
+        <button class="nav-btn active" id="nav-calc" onclick="switchTab('calc')">
+          <span class="nav-icon">🧮</span>Máy tính
+        </button>
+        <button class="nav-btn" id="nav-watch" onclick="switchTab('watch')">
+          <span class="nav-icon">📋</span>Theo dõi
+        </button>
+        <button class="nav-btn" id="nav-settings" onclick="switchTab('settings')">
+          <span class="nav-icon">⚙️</span>Cài đặt
+        </button>
+      </div>
+    </div>
+
+  </div><!-- .app-wrap -->
+
+  <!-- FAB -->
+  <button class="add-stock-fab" id="add-fab" onclick="openAddModal()" style="display:none;" title="Thêm cổ phiếu">＋</button>
+</div>
+
+<!-- ═══ MODAL: ADD/SAVE STOCK ═══════════════════════════ -->
+<div id="modal-add" class="modal-overlay hidden">
+  <div class="modal">
+    <h3 id="modal-title">➕ Thêm Cổ Phiếu</h3>
+    <input type="hidden" id="modal-edit-id"/>
+    <div class="form-group">
+      <label>Mã cổ phiếu</label>
+      <input type="text" id="m-symbol" placeholder="Ví dụ: VNM, FPT, VCB" style="text-transform:uppercase" oninput="this.value=this.value.toUpperCase()"/>
+    </div>
+    <div class="input-row">
+      <div class="form-group" style="margin:0">
+        <label>Giá mua (VNĐ)</label>
+        <input type="number" id="m-buy" placeholder="75000"/>
+      </div>
+      <div class="form-group" style="margin:0">
+        <label>Số lô</label>
+        <input type="number" id="m-lots" placeholder="1" value="1"/>
+      </div>
+    </div>
+    <div class="input-row">
+      <div class="form-group" style="margin:0">
+        <label>Chốt lời từ (%)</label>
+        <input type="number" id="m-pmin" value="10"/>
+      </div>
+      <div class="form-group" style="margin:0">
+        <label>Chốt lời đến (%)</label>
+        <input type="number" id="m-pmax" value="20"/>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Cắt lỗ (%)</label>
+      <input type="number" id="m-loss" value="8"/>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('modal-add')">Hủy</button>
+      <button class="btn btn-primary" onclick="saveStock()">💾 Lưu</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ TOAST ═════════════════════════════════════════════ -->
+<div id="toast" class="toast"></div>
+
+<script>
+// ════════════════════════════════════════════
+// GLOBALS
+// ════════════════════════════════════════════
+let db = null;
+let unsubscribe = null;
+let currentChatId = null;
+let watchlistData = [];
+
+// ════════════════════════════════════════════
+// SCREEN MANAGEMENT
+// ════════════════════════════════════════════
+function showScreen(name) {
+  ['setup','login','app'].forEach(s => {
+    document.getElementById('screen-' + s).classList.toggle('hidden', s !== name);
+  });
+}
+
+// ════════════════════════════════════════════
+// TOAST
+// ════════════════════════════════════════════
+function showToast(msg, type='', duration=2500) {
+  const t = document.getElementById('toast');
+  t.className = 'toast ' + type;
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), duration);
+}
+
+// ════════════════════════════════════════════
+// FIREBASE INIT
+// ════════════════════════════════════════════
+function initFirebase(config) {
+  try {
+    if (firebase.apps.length) firebase.app().delete();
+    const app = firebase.initializeApp(config);
+    db = firebase.firestore(app);
+    return true;
+  } catch(e) {
+    console.error(e);
+    return false;
+  }
+}
+
+// ════════════════════════════════════════════
+// SETUP
+// ════════════════════════════════════════════
+async function doSetup() {
+  const configRaw = document.getElementById('setup-firebase-config').value.trim();
+  const botToken = document.getElementById('setup-bot-token').value.trim();
+  const chatId = document.getElementById('setup-chat-id').value.trim();
+  const errEl = document.getElementById('setup-error');
+  errEl.style.display = 'none';
+
+  if (!configRaw || !botToken || !chatId) {
+    errEl.textContent = '⚠️ Vui lòng điền đầy đủ tất cả các trường!';
+    errEl.style.display = 'block'; return;
+  }
+
+  let config;
+  try {
+    // Accept both raw object and JSON
+    const cleaned = configRaw.replace(/(\w+):/g, '"$1":').replace(/'/g,'"');
+    config = JSON.parse(cleaned);
+  } catch(e) {
+    try { config = JSON.parse(configRaw); } catch(e2) {
+      errEl.textContent = '❌ Firebase config không hợp lệ. Hãy copy đúng định dạng JSON.';
+      errEl.style.display = 'block'; return;
+    }
+  }
+
+  const ok = initFirebase(config);
+  if (!ok) {
+    errEl.textContent = '❌ Không thể kết nối Firebase. Kiểm tra lại config.';
+    errEl.style.display = 'block'; return;
+  }
+
+  // Test Telegram
+  const tgOk = await sendTelegram(botToken, chatId,
+    '✅ <b>Stock Tracker đã kết nối!</b>\nThiết bị mới vừa đăng nhập thành công 📱');
+  if (!tgOk) {
+    errEl.textContent = '❌ Telegram Bot Token hoặc Chat ID không đúng. Kiểm tra lại!';
+    errEl.style.display = 'block'; return;
+  }
+
+  // Save to localStorage
+  localStorage.setItem('firebase_config', JSON.stringify(config));
+  localStorage.setItem('bot_token', botToken);
+  localStorage.setItem('chat_id', chatId);
+
+  currentChatId = chatId;
+  startApp();
+}
+
+// ════════════════════════════════════════════
+// LOGIN
+// ════════════════════════════════════════════
+async function doLogin() {
+  const chatId = document.getElementById('login-chat-id').value.trim();
+  const errEl = document.getElementById('login-error');
+  const sucEl = document.getElementById('login-success');
+  errEl.style.display = 'none'; sucEl.style.display = 'none';
+
+  if (!chatId) {
+    errEl.textContent = '⚠️ Vui lòng nhập Chat ID!';
+    errEl.style.display = 'block'; return;
+  }
+
+  sucEl.textContent = '⏳ Đang kiểm tra...'; sucEl.style.display = 'block';
+  localStorage.setItem('chat_id', chatId);
+  currentChatId = chatId;
+  startApp();
+}
+
+// ════════════════════════════════════════════
+// START APP
+// ════════════════════════════════════════════
+function startApp() {
+  const chatId = currentChatId || localStorage.getItem('chat_id');
+  if (!chatId) { showScreen('login'); return; }
+  currentChatId = chatId;
+
+  document.getElementById('header-chatid').textContent = 'ID:' + chatId;
+  document.getElementById('settings-chatid').textContent = chatId;
+  document.getElementById('settings-status').textContent = 'Đang kết nối...';
+
+  if (!db) {
+    const cfgStr = localStorage.getItem('firebase_config');
+    if (!cfgStr) { showScreen('setup'); return; }
+    const ok = initFirebase(JSON.parse(cfgStr));
+    if (!ok) { showScreen('setup'); return; }
+  }
+
+  // Start realtime listener
+  if (unsubscribe) unsubscribe();
+  const docRef = db.collection('watchlists').doc(chatId);
+  const dot = document.getElementById('sync-dot');
+  dot.className = 'sync-dot syncing';
+
+  unsubscribe = docRef.onSnapshot(snap => {
+    dot.className = 'sync-dot';
+    document.getElementById('settings-status').textContent = '🟢 Đang kết nối (real-time)';
+    if (snap.exists) {
+      watchlistData = snap.data().stocks || [];
+    } else {
+      watchlistData = [];
+    }
+    renderWatchlist();
+  }, err => {
+    dot.className = 'sync-dot offline';
+    document.getElementById('settings-status').textContent = '🔴 Mất kết nối';
+    console.error(err);
+  });
+
+  showScreen('app');
+}
+
+// ════════════════════════════════════════════
+// TELEGRAM
+// ════════════════════════════════════════════
+async function sendTelegram(token, chatId, text) {
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ chat_id: chatId, text, parse_mode:'HTML' })
+    });
+    const data = await res.json();
+    return data.ok === true;
+  } catch(e) { return false; }
+}
+
+async function notify(text) {
+  const token = localStorage.getItem('bot_token');
+  const chatId = localStorage.getItem('chat_id');
+  if (!token || !chatId) return;
+  await sendTelegram(token, chatId, text);
+}
+
+async function testTelegram() {
+  showToast('⏳ Đang gửi test...', '', 3000);
+  const ok = await notify('🔔 <b>Test thông báo từ Stock Tracker</b>\nBạn đang nhận được thông báo bình thường ✅');
+  showToast(ok ? '✅ Đã gửi Telegram!' : '❌ Gửi thất bại, kiểm tra lại Bot Token', ok ? 'green' : 'red');
+}
+
+// ════════════════════════════════════════════
+// TABS
+// ════════════════════════════════════════════
+function switchTab(tab) {
+  ['calc','watch','settings'].forEach(t => {
+    document.getElementById('tab-' + t).classList.toggle('active', t === tab);
+    document.getElementById('nav-' + t).classList.toggle('active', t === tab);
+  });
+  document.getElementById('add-fab').style.display = tab === 'watch' ? 'flex' : 'none';
+}
+
+// ════════════════════════════════════════════
+// CALCULATOR
+// ════════════════════════════════════════════
+function fmt(n) { return n.toLocaleString('vi-VN') + 'đ'; }
+
+function calcResult() {
+  const buy = parseFloat(document.getElementById('c-buy').value);
+  const lots = parseInt(document.getElementById('c-lots').value) || 1;
+  const fee = parseFloat(document.getElementById('c-fee').value) / 100 || 0.002;
+  const pmin = parseFloat(document.getElementById('c-pmin').value) / 100 || 0.10;
+  const pmax = parseFloat(document.getElementById('c-pmax').value) / 100 || 0.20;
+  const loss = parseFloat(document.getElementById('c-loss').value) / 100 || 0.08;
+
+  if (!buy || buy <= 0) {
+    document.getElementById('calc-results').style.display = 'none';
+    document.getElementById('save-to-watchlist-btn').style.display = 'none';
+    return;
+  }
+
+  const shares = lots * 100;
+  const totalBuy = buy * shares;
+  const feeBuy = totalBuy * fee;
+  const costPerShare = (totalBuy + feeBuy) / shares;
+
+  const pminPrice = costPerShare * (1 + pmin);
+  const pmaxPrice = costPerShare * (1 + pmax);
+  const lossPrice = costPerShare * (1 - loss);
+  const bep = costPerShare;
+
+  document.getElementById('r-pmin-pct').textContent = `+${(pmin*100).toFixed(0)}%`;
+  document.getElementById('r-pmin-price').textContent = fmt(Math.round(pminPrice));
+  document.getElementById('r-pmin-vnd').textContent = `Lãi ≈ ${fmt(Math.round((pminPrice - costPerShare)*shares))}`;
+
+  document.getElementById('r-pmax-pct').textContent = `+${(pmax*100).toFixed(0)}%`;
+  document.getElementById('r-pmax-price').textContent = fmt(Math.round(pmaxPrice));
+  document.getElementById('r-pmax-vnd').textContent = `Lãi ≈ ${fmt(Math.round((pmaxPrice - costPerShare)*shares))}`;
+
+  document.getElementById('r-bep').textContent = fmt(Math.round(bep));
+  document.getElementById('r-loss-pct').textContent = `-${(loss*100).toFixed(0)}%`;
+  document.getElementById('r-loss-price').textContent = fmt(Math.round(lossPrice));
+  document.getElementById('r-loss-vnd').textContent = `Lỗ ≈ ${fmt(Math.round(Math.abs((lossPrice - costPerShare)*shares)))}`;
+
+  document.getElementById('r-summary').innerHTML =
+    `Vốn bỏ ra: <span style="color:var(--text);font-weight:700">${fmt(Math.round(totalBuy + feeBuy))}</span>  |  ` +
+    `Phí mua: <span style="color:var(--muted)">${fmt(Math.round(feeBuy))}</span>  |  ` +
+    `${shares.toLocaleString('vi-VN')} cổ phiếu`;
+
+  document.getElementById('calc-results').style.display = 'block';
+  document.getElementById('save-to-watchlist-btn').style.display = 'block';
+}
+
+// ════════════════════════════════════════════
+// WATCHLIST
+// ════════════════════════════════════════════
+function calcTargets(stock) {
+  const fee = 0.002;
+  const shares = stock.lots * 100;
+  const totalBuy = stock.buyPrice * shares;
+  const costPerShare = (totalBuy + totalBuy * fee) / shares;
+  return {
+    pminPrice: Math.round(costPerShare * (1 + stock.profitMin / 100)),
+    pmaxPrice: Math.round(costPerShare * (1 + stock.profitMax / 100)),
+    lossPrice: Math.round(costPerShare * (1 - stock.stopLoss / 100)),
+    bep: Math.round(costPerShare),
+    shares, costPerShare
+  };
+}
+
+function renderWatchlist() {
+  const container = document.getElementById('watchlist-content');
+  if (!watchlistData.length) {
+    container.innerHTML = `<div class="watchlist-empty">
+      <div class="empty-icon">📋</div>
+      <p>Chưa có cổ phiếu nào<br>Bấm <strong>+</strong> để thêm</p>
+    </div>`;
+    return;
+  }
+
+  container.innerHTML = watchlistData.map((s, i) => {
+    const t = calcTargets(s);
+    return `
+    <div class="stock-card" id="sc-${s.id}">
+      <div class="stock-header">
+        <div>
+          <div class="stock-symbol">${s.symbol}</div>
+          <div class="stock-name">Mua: ${s.buyPrice.toLocaleString('vi-VN')}đ × ${s.lots} lô (${t.shares} CP)</div>
+        </div>
+        <div class="stock-actions">
+          <button class="icon-btn" onclick="openEditModal('${s.id}')" title="Sửa">✏️</button>
+          <button class="icon-btn del" onclick="deleteStock('${s.id}')" title="Xóa">🗑️</button>
+        </div>
+      </div>
+      <div class="stock-prices">
+        <div class="price-chip">
+          <div class="pc-label">🎯 Chốt lời từ</div>
+          <div class="pc-val price-green">${t.pminPrice.toLocaleString('vi-VN')}đ</div>
+        </div>
+        <div class="price-chip">
+          <div class="pc-label">🚀 Chốt lời đến</div>
+          <div class="pc-val price-green">${t.pmaxPrice.toLocaleString('vi-VN')}đ</div>
+        </div>
+        <div class="price-chip">
+          <div class="pc-label">🛑 Cắt lỗ</div>
+          <div class="pc-val price-red">${t.lossPrice.toLocaleString('vi-VN')}đ</div>
+        </div>
+      </div>
+      <div class="check-price-row">
+        <input type="number" id="cp-${s.id}" placeholder="Nhập giá hiện tại để kiểm tra..."/>
+        <button class="check-btn" onclick="checkPrice('${s.id}')">🔍 Kiểm tra</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function checkPrice(id) {
+  const stock = watchlistData.find(s => s.id === id);
+  if (!stock) return;
+  const curPrice = parseFloat(document.getElementById('cp-' + id).value);
+  if (!curPrice || curPrice <= 0) { showToast('⚠️ Nhập giá hiện tại trước', 'red'); return; }
+
+  const t = calcTargets(stock);
+  const pct = ((curPrice - t.bep) / t.bep * 100).toFixed(1);
+  const profitLoss = (curPrice - t.bep) * t.shares;
+  const sign = profitLoss >= 0 ? '+' : '';
+
+  let status = '';
+  let alertMsg = '';
+
+  if (curPrice >= t.pmaxPrice) {
+    status = '🚀 ĐÃ ĐẠT MỤC TIÊU TỐI ĐA — Nên chốt lời!';
+    alertMsg = `🚀 <b>${stock.symbol}</b> đã đạt mục tiêu chốt lời tối đa!\nGiá hiện tại: ${curPrice.toLocaleString('vi-VN')}đ (${sign}${pct}%)\nLãi ước tính: ${sign}${Math.round(profitLoss).toLocaleString('vi-VN')}đ\n👉 Nên chốt lời ngay!`;
+    showToast(`🚀 ${stock.symbol} đạt mục tiêu tối đa!`, 'green', 4000);
+  } else if (curPrice >= t.pminPrice) {
+    status = '🎯 Đã đạt vùng chốt lời tối thiểu';
+    alertMsg = `🎯 <b>${stock.symbol}</b> vào vùng chốt lời!\nGiá hiện tại: ${curPrice.toLocaleString('vi-VN')}đ (${sign}${pct}%)\nLãi ước tính: ${sign}${Math.round(profitLoss).toLocaleString('vi-VN')}đ\n👉 Cân nhắc bán một phần`;
+    showToast(`🎯 ${stock.symbol} vào vùng chốt lời!`, 'green', 4000);
+  } else if (curPrice <= t.lossPrice) {
+    status = '🛑 ĐÃ HIT NGƯỠNG CẮT LỖ — Bán ngay!';
+    alertMsg = `🛑 <b>${stock.symbol}</b> đã chạm ngưỡng CẮT LỖ!\nGiá hiện tại: ${curPrice.toLocaleString('vi-VN')}đ (${sign}${pct}%)\nLỗ ước tính: ${Math.round(profitLoss).toLocaleString('vi-VN')}đ\n⚠️ Nên bán ngay để bảo toàn vốn!`;
+    showToast(`🛑 ${stock.symbol} chạm ngưỡng cắt lỗ!`, 'red', 4000);
+  } else {
+    status = `📊 Đang ở ${sign}${pct}% so với giá vốn`;
+    showToast(`${stock.symbol}: ${sign}${pct}%`, '', 3000);
+    return; // No Telegram alert for normal state
+  }
+
+  // Send Telegram alert
+  if (alertMsg) await notify(alertMsg);
+}
+
+// ════════════════════════════════════════════
+// MODAL ADD/EDIT
+// ════════════════════════════════════════════
+function openAddModal() {
+  document.getElementById('modal-title').textContent = '➕ Thêm Cổ Phiếu';
+  document.getElementById('modal-edit-id').value = '';
+  document.getElementById('m-symbol').value = '';
+  document.getElementById('m-buy').value = '';
+  document.getElementById('m-lots').value = '1';
+  document.getElementById('m-pmin').value = '10';
+  document.getElementById('m-pmax').value = '20';
+  document.getElementById('m-loss').value = '8';
+  document.getElementById('modal-add').classList.remove('hidden');
+}
+
+function openSaveModal() {
+  // Pre-fill from calculator
+  document.getElementById('modal-title').textContent = '💾 Lưu vào Danh sách';
+  document.getElementById('modal-edit-id').value = '';
+  document.getElementById('m-symbol').value = '';
+  document.getElementById('m-buy').value = document.getElementById('c-buy').value;
+  document.getElementById('m-lots').value = document.getElementById('c-lots').value;
+  document.getElementById('m-pmin').value = document.getElementById('c-pmin').value;
+  document.getElementById('m-pmax').value = document.getElementById('c-pmax').value;
+  document.getElementById('m-loss').value = document.getElementById('c-loss').value;
+  document.getElementById('modal-add').classList.remove('hidden');
+}
+
+function openEditModal(id) {
+  const s = watchlistData.find(x => x.id === id);
+  if (!s) return;
+  document.getElementById('modal-title').textContent = '✏️ Sửa Cổ Phiếu';
+  document.getElementById('modal-edit-id').value = id;
+  document.getElementById('m-symbol').value = s.symbol;
+  document.getElementById('m-buy').value = s.buyPrice;
+  document.getElementById('m-lots').value = s.lots;
+  document.getElementById('m-pmin').value = s.profitMin;
+  document.getElementById('m-pmax').value = s.profitMax;
+  document.getElementById('m-loss').value = s.stopLoss;
+  document.getElementById('modal-add').classList.remove('hidden');
+}
+
+function closeModal(id) {
+  document.getElementById(id).classList.add('hidden');
+}
+
+async function saveStock() {
+  const editId = document.getElementById('modal-edit-id').value;
+  const symbol = document.getElementById('m-symbol').value.trim().toUpperCase();
+  const buyPrice = parseFloat(document.getElementById('m-buy').value);
+  const lots = parseInt(document.getElementById('m-lots').value) || 1;
+  const profitMin = parseFloat(document.getElementById('m-pmin').value) || 10;
+  const profitMax = parseFloat(document.getElementById('m-pmax').value) || 20;
+  const stopLoss = parseFloat(document.getElementById('m-loss').value) || 8;
+
+  if (!symbol || !buyPrice) { showToast('⚠️ Điền đầy đủ thông tin!', 'red'); return; }
+
+  const newStock = { id: editId || Date.now().toString(), symbol, buyPrice, lots, profitMin, profitMax, stopLoss, addedAt: Date.now() };
+
+  let updated;
+  if (editId) {
+    updated = watchlistData.map(s => s.id === editId ? newStock : s);
+  } else {
+    updated = [...watchlistData, newStock];
+  }
+
+  try {
+    await db.collection('watchlists').doc(currentChatId).set({ stocks: updated });
+    closeModal('modal-add');
+    showToast(editId ? '✅ Đã cập nhật!' : `✅ Đã thêm ${symbol}!`, 'green');
+    if (!editId) {
+      const t = calcTargets(newStock);
+      await notify(`➕ <b>Đã thêm ${symbol} vào danh sách!</b>\nGiá mua: ${buyPrice.toLocaleString('vi-VN')}đ × ${lots} lô\n🎯 Chốt lời: ${t.pminPrice.toLocaleString('vi-VN')} – ${t.pmaxPrice.toLocaleString('vi-VN')}đ\n🛑 Cắt lỗ: ${t.lossPrice.toLocaleString('vi-VN')}đ`);
+    }
+  } catch(e) {
+    showToast('❌ Lỗi lưu dữ liệu!', 'red');
+  }
+}
+
+async function deleteStock(id) {
+  const stock = watchlistData.find(s => s.id === id);
+  if (!stock) return;
+  if (!confirm(`Xóa ${stock.symbol} khỏi danh sách?`)) return;
+  const updated = watchlistData.filter(s => s.id !== id);
+  try {
+    await db.collection('watchlists').doc(currentChatId).set({ stocks: updated });
+    showToast(`🗑️ Đã xóa ${stock.symbol}`, '');
+  } catch(e) { showToast('❌ Lỗi xóa!', 'red'); }
+}
+
+// ════════════════════════════════════════════
+// MISC
+// ════════════════════════════════════════════
+function copyText(text) {
+  navigator.clipboard.writeText(text || '').then(() => showToast('📋 Đã copy!', 'green'));
+}
+
+function showInstallGuide() {
+  alert('📱 Cài app lên Android:\n\n1. Mở trang web này bằng Chrome trên Android\n2. Bấm menu ⋮ (3 chấm góc trên phải)\n3. Chọn "Add to Home screen" (Thêm vào màn hình chính)\n4. Đặt tên → Bấm Add\n\n✅ App sẽ xuất hiện như app thật trên màn hình điện thoại!');
+}
+
+function logout() {
+  if (!confirm('Đăng xuất thiết bị này? (Dữ liệu trên Cloud vẫn giữ nguyên)')) return;
+  if (unsubscribe) unsubscribe();
+  localStorage.removeItem('chat_id');
+  currentChatId = null;
+  db = null;
+  showScreen('login');
+}
+
+function resetAll() {
+  if (!confirm('Xóa toàn bộ cài đặt Firebase và Telegram? Bạn sẽ cần cài đặt lại từ đầu.')) return;
+  if (unsubscribe) unsubscribe();
+  localStorage.clear();
+  location.reload();
+}
+
+// Close modal on overlay click
+document.getElementById('modal-add').addEventListener('click', function(e) {
+  if (e.target === this) closeModal('modal-add');
+});
+
+// ════════════════════════════════════════════
+// BOOT
+// ════════════════════════════════════════════
+(function boot() {
+  const hasConfig = localStorage.getItem('firebase_config');
+  const hasChatId = localStorage.getItem('chat_id');
+
+  if (!hasConfig) { showScreen('setup'); return; }
+
+  const ok = initFirebase(JSON.parse(localStorage.getItem('firebase_config')));
+  if (!ok) { showScreen('setup'); return; }
+
+  if (!hasChatId) { showScreen('login'); return; }
+
+  currentChatId = hasChatId;
+  startApp();
+
+  // PWA service worker
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>
